@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radio Online - Escucha en Vivo</title>
+    <style>
+        :root {
+            --primary: #00ffcc;
+            --bg: linear-gradient(135deg, #0a0f1c, #1a2a5e);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            border: 1px solid rgba(255,255,255,0.15);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            padding: 40px 30px;
+            text-align: center;
+        }
+        h1 {
+            font-size: 2.8rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00ffcc, #ffffff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { opacity: 0.8; margin-bottom: 30px; }
+
+        .search-box {
+            width: 100%;
+            padding: 16px 20px;
+            font-size: 1.1rem;
+            border-radius: 50px;
+            border: none;
+            background: rgba(255,255,255,0.15);
+            color: white;
+            margin-bottom: 20px;
+        }
+        .search-box:focus {
+            outline: none;
+            box-shadow: 0 0 0 4px rgba(0, 255, 204, 0.3);
+        }
+
+        .stations {
+            max-height: 320px;
+            overflow-y: auto;
+            text-align: left;
+            margin: 20px 0;
+            padding-right: 10px;
+        }
+        .station {
+            padding: 14px 18px;
+            background: rgba(255,255,255,0.1);
+            margin-bottom: 8px;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .station:hover {
+            background: rgba(0, 255, 204, 0.2);
+            transform: translateX(8px);
+        }
+        .station img {
+            width: 50px;
+            height: 50px;
+            border-radius: 10px;
+            object-fit: cover;
+            background: #333;
+        }
+
+        .player {
+            background: rgba(0,0,0,0.4);
+            border-radius: 20px;
+            padding: 25px;
+            margin-top: 30px;
+        }
+        .now-playing {
+            font-size: 1.3rem;
+            margin-bottom: 15px;
+            min-height: 50px;
+        }
+        audio {
+            width: 100%;
+            margin: 15px 0;
+        }
+
+        button {
+            padding: 14px 28px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 50px;
+            background: #00ffcc;
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+            margin: 10px;
+        }
+        button:hover { background: #00ccaa; transform: scale(1.05); }
+
+        .status {
+            margin-top: 15px;
+            font-size: 1rem;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📻 Radio Online</h1>
+        <p class="subtitle">Escucha miles de estaciones de radio reales en vivo</p>
+
+        <input type="text" id="search" class="search-box" placeholder="Buscar estación, país o género (ej: rock, mexico, news)...">
+
+        <div class="stations" id="stations-list"></div>
+
+        <div class="player">
+            <div class="now-playing" id="now-playing">Selecciona una estación para comenzar</div>
+            
+            <audio id="audio-player" controls></audio>
+            
+            <div class="status" id="status"></div>
+        </div>
+    </div>
+
+    <script>
+        const audio = document.getElementById('audio-player');
+        const stationsList = document.getElementById('stations-list');
+        const nowPlaying = document.getElementById('now-playing');
+        const status = document.getElementById('status');
+        let currentStation = null;
+
+        // Función para buscar estaciones
+        async function buscarEstaciones(query = '') {
+            stationsList.innerHTML = '<p style="text-align:center; opacity:0.7;">Buscando estaciones...</p>';
+            
+            let url = 'https://de1.api.radio-browser.info/json/stations/search?limit=30&hidebroken=true';
+            if (query) {
+                url += `&name=${encodeURIComponent(query)}`;
+            }
+
+            try {
+                const res = await fetch(url);
+                const stations = await res.json();
+
+                stationsList.innerHTML = '';
+
+                if (stations.length === 0) {
+                    stationsList.innerHTML = '<p style="text-align:center; opacity:0.7;">No se encontraron estaciones. Intenta otra búsqueda.</p>';
+                    return;
+                }
+
+                stations.forEach(station => {
+                    const div = document.createElement('div');
+                    div.className = 'station';
+                    div.innerHTML = `
+                        ${station.favicon ? `<img src="${station.favicon}" alt="${station.name}">` : '<div style="width:50px;height:50px;background:#444;border-radius:10px;"></div>'}
+                        <div>
+                            <strong>${station.name}</strong><br>
+                            <small>${station.country || 'Internacional'} • ${station.tags ? station.tags.split(',').slice(0,3).join(', ') : ''}</small>
+                        </div>
+                    `;
+                    div.onclick = () => reproducirEstacion(station);
+                    stationsList.appendChild(div);
+                });
+            } catch (error) {
+                stationsList.innerHTML = '<p style="color:#ff6666; text-align:center;">Error al cargar las estaciones. Inténtalo de nuevo.</p>';
+            }
+        }
+
+        function reproducirEstacion(station) {
+            currentStation = station;
+            audio.src = station.url_resolved || station.url;
+            audio.play().catch(err => {
+                status.textContent = "❌ Error al reproducir. La estación puede no estar disponible.";
+            });
+
+            nowPlaying.innerHTML = `
+                <strong>Reproduciendo:</strong> ${station.name}<br>
+                <small>${station.country || ''}</small>
+            `;
+            status.textContent = '▶ Reproduciendo en vivo...';
+        }
+
+        // Buscar al escribir
+        let timeout;
+        document.getElementById('search').addEventListener('input', (e) => {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => {
+                buscarEstaciones(e.target.value);
+            }, 500);
+        });
+
+        // Cargar estaciones populares al inicio
+        window.onload = () => {
+            buscarEstaciones(); // estaciones populares por defecto
+        };
+    </script>
+</body>
+</html>
